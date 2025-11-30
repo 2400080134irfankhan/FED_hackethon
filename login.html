@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>SafePath – Login</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+    .container {
+      background: white;
+      padding: 40px;
+      border-radius: 15px;
+      width: 100%;
+      max-width: 350px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+    }
+    h1 {
+      text-align: center;
+      color: #333;
+      margin-bottom: 30px;
+      font-size: 24px;
+    }
+    .form-group {
+      margin-bottom: 15px;
+    }
+    label {
+      display: block;
+      font-weight: bold;
+      margin-bottom: 5px;
+      color: #555;
+    }
+    input {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      font-size: 14px;
+      transition: border-color 0.3s;
+    }
+    input:focus {
+      outline: none;
+      border-color: #667eea;
+    }
+    button {
+      width: 100%;
+      padding: 12px;
+      margin-top: 10px;
+      background: #667eea;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+    button:hover {
+      background: #764ba2;
+    }
+    button:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+    }
+    .message {
+      text-align: center;
+      margin-top: 15px;
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    .success { background: #d4edda; color: #155724; }
+    .error { background: #f8d7da; color: #721c24; }
+    .info { background: #d1ecf1; color: #0c5460; }
+    .hidden { display: none !important; }
+    .stage { margin-bottom: 20px; }
+  </style>
+</head>
+
+<body>
+
+<div class="container">
+  <h1>🛡 SafePath</h1>
+
+  <!-- Stage 1: Phone Input -->
+  <div id="stage1" class="stage">
+    <div class="form-group">
+      <label>📱 Mobile Number</label>
+      <input id="phone" type="tel" placeholder="10-digit number" maxlength="10" inputmode="numeric">
+    </div>
+    <button onclick="sendOTP()">Send OTP</button>
+  </div>
+
+  <!-- Stage 2: OTP Verification -->
+  <div id="stage2" class="stage hidden">
+    <div class="form-group">
+      <label>🔐 Enter OTP</label>
+      <input id="otp" type="text" placeholder="6-digit code" maxlength="6" inputmode="numeric">
+    </div>
+    <button onclick="verifyOTP()">Verify OTP</button>
+    <button onclick="resetLogin()" style="background: #999; margin-top: 5px;">Use different number</button>
+  </div>
+
+  <div id="message"></div>
+</div>
+
+<script>
+async function sendOTP() {
+  const phone = document.getElementById("phone").value.trim();
+  const msgDiv = document.getElementById("message");
+  const btn = document.querySelector("#stage1 button");
+
+  if (!phone || phone.length !== 10 || isNaN(phone)) {
+    msgDiv.innerHTML = '<div class="message error">❌ Enter a valid 10-digit number</div>';
+    return;
+  }
+
+  btn.disabled = true;
+  msgDiv.innerHTML = '<div class="message info">⏳ Sending OTP...</div>';
+
+  try {
+    const res = await fetch("/api/send-otp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ phone })
+    });
+    const data = await res.json();
+
+    if (data.success) {
+      msgDiv.innerHTML = `<div class="message success">✅ OTP sent to +91${phone}<br><small>${data.message}</small></div>`;
+      document.getElementById("stage1").classList.add("hidden");
+      document.getElementById("stage2").classList.remove("hidden");
+      localStorage.setItem("tempPhone", phone);
+      document.getElementById("otp").focus();
+    } else {
+      msgDiv.innerHTML = '<div class="message error">❌ ' + (data.message || "Failed to send OTP") + '</div>';
+    }
+  } catch (err) {
+    msgDiv.innerHTML = '<div class="message error">❌ Error: ' + err.message + '</div>';
+  }
+
+  btn.disabled = false;
+}
+
+async function verifyOTP() {
+  const phone = localStorage.getItem("tempPhone");
+  const otp = document.getElementById("otp").value.trim();
+  const msgDiv = document.getElementById("message");
+  const btn = document.querySelector("#stage2 button");
+
+  if (!otp || otp.length !== 6 || isNaN(otp)) {
+    msgDiv.innerHTML = '<div class="message error">❌ Enter a valid 6-digit OTP</div>';
+    return;
+  }
+
+  btn.disabled = true;
+  msgDiv.innerHTML = '<div class="message info">⏳ Verifying OTP...</div>';
+
+  try {
+    const res = await fetch("/api/verify-otp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ phone, otp })
+    });
+    const data = await res.json();
+
+    if (data.success) {
+      msgDiv.innerHTML = '<div class="message success">✅ Login successful!</div>';
+      localStorage.setItem("loggedIn", "true");
+      localStorage.setItem("userPhone", phone);
+      setTimeout(() => {
+        window.location.href = "index.html";
+      }, 1000);
+    } else {
+      msgDiv.innerHTML = '<div class="message error">❌ ' + (data.message || "Invalid OTP") + '</div>';
+    }
+  } catch (err) {
+    msgDiv.innerHTML = '<div class="message error">❌ Error: ' + err.message + '</div>';
+  }
+
+  btn.disabled = false;
+}
+
+function resetLogin() {
+  localStorage.removeItem("tempPhone");
+  document.getElementById("stage1").classList.remove("hidden");
+  document.getElementById("stage2").classList.add("hidden");
+  document.getElementById("phone").value = "";
+  document.getElementById("otp").value = "";
+  document.getElementById("message").innerHTML = "";
+  document.getElementById("phone").focus();
+}
+</script>
+
+</body>
+</html>

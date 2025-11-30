@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>SafePath – Street Safety Map</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { 
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .header { 
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white; 
+      padding: 12px 15px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+    }
+    .header h2 { font-size: 20px; }
+    .header-buttons { display: flex; gap: 8px; }
+    .btn-small {
+      padding: 6px 12px;
+      border: none;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+    .btn-emergency { background: #dc2626; color: white; }
+    .btn-emergency:hover { background: #b91c1c; }
+    .btn-logout { background: #6b7280; color: white; }
+    .btn-logout:hover { background: #4b5563; }
+    
+    #map { flex: 1; }
+    
+    .panel { 
+      background: white;
+      padding: 15px;
+      border-top: 2px solid #e5e7eb;
+      height: 25vh;
+      overflow-y: auto;
+      box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.1);
+    }
+    .panel h3 { color: #333; margin-bottom: 10px; }
+    .panel-row { 
+      display: flex;
+      justify-content: space-between;
+      margin: 8px 0;
+      font-size: 14px;
+    }
+    .panel-label { font-weight: bold; color: #555; }
+    .panel-value { color: #333; }
+    
+    .button-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .btn-action {
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+    .btn-rate { background: #16a34a; color: white; }
+    .btn-rate:hover { background: #15803d; }
+    .btn-contact { background: #2563eb; color: white; }
+    .btn-contact:hover { background: #1d4ed8; }
+    
+    /* Star Rating Styles */
+    .star-rating {
+      display: flex;
+      gap: 8px;
+      margin: 12px 0;
+      justify-content: center;
+    }
+    .star {
+      font-size: 32px;
+      cursor: pointer;
+      transition: transform 0.2s, text-shadow 0.2s;
+    }
+    .star:hover, .star.active {
+      transform: scale(1.2);
+      text-shadow: 0 0 10px gold;
+    }
+    
+    /* Modal for rating */
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0,0,0,0.5);
+      z-index: 1000;
+      justify-content: center;
+      align-items: center;
+    }
+    .modal.active { display: flex; }
+    .modal-content {
+      background: white;
+      padding: 25px;
+      border-radius: 15px;
+      text-align: center;
+      box-shadow: 0 5px 20px rgba(0,0,0,0.3);
+      max-width: 300px;
+    }
+    .modal-content h3 { margin-bottom: 15px; color: #333; }
+    .modal-buttons {
+      display: flex;
+      gap: 10px;
+      margin-top: 15px;
+      justify-content: center;
+    }
+    .btn-confirm { background: #16a34a; color: white; padding: 10px 20px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; }
+    .btn-confirm:hover { background: #15803d; }
+    .btn-cancel { background: #6b7280; color: white; padding: 10px 20px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; }
+    .btn-cancel:hover { background: #4b5563; }
+    
+    /* Location indicator */
+    .location-indicator {
+      position: fixed;
+      top: 15px;
+      right: 15px;
+      background: white;
+      padding: 10px 15px;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+      font-size: 12px;
+      z-index: 100;
+    }
+    
+    .track-location-btn {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #2563eb;
+      color: white;
+      border: none;
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      z-index: 99;
+      transition: all 0.3s;
+    }
+    .track-location-btn:hover {
+      background: #1d4ed8;
+      transform: scale(1.05);
+    }
+    .track-location-btn:active {
+      transform: scale(0.95);
+    }
+  </style>
+</head>
+
+<body>
+
+<script>
+if (!localStorage.getItem("loggedIn")) {
+  window.location.href = "login.html";
+}
+</script>
+
+<div class="header">
+  <h2>🛡 SafePath – Street Safety Map</h2>
+  <div class="header-buttons">
+    <button class="btn-small btn-emergency" onclick="goRaksha()">🚨 Emergency</button>
+    <button class="btn-small btn-logout" onclick="logout()">Logout</button>
+  </div>
+</div>
+
+<div class="location-indicator" id="locationIndicator">
+  📍 Getting location...
+</div>
+
+<div id="map"></div>
+
+<button class="track-location-btn" onclick="trackMyLocation()">📍 Track My Location</button>
+
+<div class="panel">
+  <h3 id="streetName">📍 Select a street</h3>
+  
+  <div class="panel-row">
+    <span class="panel-label">City:</span>
+    <span class="panel-value" id="streetCity">—</span>
+  </div>
+  
+  <div class="panel-row">
+    <span class="panel-label">Safety Rating:</span>
+    <span class="panel-value" id="streetRating">—</span>
+  </div>
+  
+  <div class="panel-row">
+    <span class="panel-label">Status:</span>
+    <span class="panel-value" id="streetStatus">—</span>
+  </div>
+
+  <div class="button-group">
+    <button class="btn-action btn-rate" onclick="openRatingModal()">⭐ Rate Street</button>
+    <button class="btn-action btn-contact" onclick="goRaksha()">🛡 Raksha</button>
+  </div>
+</div>
+
+<!-- Rating Modal -->
+<div class="modal" id="ratingModal">
+  <div class="modal-content">
+    <h3>Rate Safety: <span id="modalStreetName">Street</span></h3>
+    <div class="star-rating" id="starRating">
+      <span class="star" onclick="setRating(1)">⭐</span>
+      <span class="star" onclick="setRating(2)">⭐</span>
+      <span class="star" onclick="setRating(3)">⭐</span>
+      <span class="star" onclick="setRating(4)">⭐</span>
+      <span class="star" onclick="setRating(5)">⭐</span>
+    </div>
+    <p id="ratingLabel" style="margin-top: 10px; font-size: 14px; color: #666;">Select a rating</p>
+    <div class="modal-buttons">
+      <button class="btn-confirm" onclick="submitRating()">Submit</button>
+      <button class="btn-cancel" onclick="closeRatingModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+let selectedStreet = null;
+let userPhone = localStorage.getItem("userPhone");
+let userLocationMarker = null;
+let currentRating = 0;
+
+function logout() {
+  localStorage.clear();
+  window.location.href = "login.html";
+}
+
+function getStatus(rating) {
+  if (rating >= 4) return "Safe ✅";
+  if (rating === 3) return "Moderate ⚠️";
+  return "Dangerous ❌";
+}
+
+// Initialize map
+const map = L.map("map").setView([16.5155, 80.6105], 15);  // Centered on KLU University
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  attribution: "© OpenStreetMap contributors",
+  maxZoom: 19
+}).addTo(map);
+
+// **LIVE LOCATION TRACKING WITH HIGHER ACCURACY**
+function startLocationTracking() {
+  if ("geolocation" in navigator) {
+    // Watch position continuously with high accuracy
+    navigator.geolocation.watchPosition(
+      (position) => {
+        const { latitude, longitude, accuracy, speed, heading } = position.coords;
+        
+        // Update location indicator with more details
+        const accuracyText = accuracy < 10 ? "🎯 Very Accurate" : 
+                            accuracy < 50 ? "✅ Good" : 
+                            accuracy < 100 ? "⚠️ Fair" : "❌ Poor";
+        
+        document.getElementById("locationIndicator").innerHTML = 
+          `📍 Lat: ${latitude.toFixed(5)}<br/>📍 Lng: ${longitude.toFixed(5)}<br/>${accuracyText} (±${Math.round(accuracy)}m)`;
+        
+        // Remove old marker and add new one
+        if (userLocationMarker) {
+          map.removeLayer(userLocationMarker);
+        }
+        
+        // Animated blue dot with ring effect
+        userLocationMarker = L.circleMarker([latitude, longitude], {
+          radius: 10,
+          color: "#2563eb",
+          fill: true,
+          fillColor: "#2563eb",
+          fillOpacity: 0.9,
+          weight: 3
+        }).addTo(map);
+        
+        userLocationMarker.bindPopup("📍 You are here");
+        
+        // Add outer accuracy ring
+        L.circle([latitude, longitude], {
+          radius: accuracy,
+          color: "#2563eb",
+          fill: false,
+          weight: 1,
+          opacity: 0.3,
+          dashArray: "5, 5"
+        }).addTo(map);
+      },
+      (error) => {
+        console.error("Location error:", error);
+        let errorMsg = "Location: ";
+        if (error.code === 1) errorMsg += "Permission denied";
+        else if (error.code === 2) errorMsg += "Position unavailable";
+        else if (error.code === 3) errorMsg += "Request timeout";
+        else errorMsg += error.message;
+        
+        document.getElementById("locationIndicator").innerHTML = `📍 ${errorMsg}`;
+      },
+      {
+        enableHighAccuracy: true,  // Request high accuracy
+        timeout: 30000,            // Wait up to 30 seconds
+        maximumAge: 0              // Don't use cached location
+      }
+    );
+  }
+}
+
+// Start tracking immediately
+startLocationTracking();
+
+// Load streets
+fetch("/api/streets")
+  .then(res => res.json())
+  .then(streets => {
+    console.log("Streets loaded:", streets);
+    
+    streets.forEach(street => {
+      const rating = street.avgRating || 0;
+      const color = rating >= 4 ? "green" : rating >= 3 ? "orange" : "red";
+      
+      // Create marker
+      const marker = L.circleMarker([street.lat, street.lng], {
+        radius: 12,
+        color: color,
+        fill: true,
+        fillColor: color,
+        fillOpacity: 0.7,
+        weight: 3
+      }).addTo(map);
+
+      // Popup when hovering
+      marker.bindPopup(`<b>${street.name}</b><br/>City: ${street.city}<br/>Rating: ${rating || "No ratings"}`);
+      
+      // Click event - SELECT STREET
+      marker.on("click", function() {
+        console.log("Clicked street:", street);
+        selectedStreet = street;
+        
+        // Update panel
+        document.getElementById("streetName").innerText = "📍 " + street.name;
+        document.getElementById("streetCity").innerText = street.city || "Unknown";
+        
+        // Show rating with count
+        if (street.ratings && street.ratings.length > 0) {
+          const avgRating = Math.round(street.ratings.reduce((a, b) => a + b, 0) / street.ratings.length);
+          document.getElementById("streetRating").innerText = 
+            `${avgRating}⭐ (${street.ratings.length} ratings)`;
+          document.getElementById("streetStatus").innerText = getStatus(avgRating);
+        } else {
+          document.getElementById("streetRating").innerText = "No ratings yet";
+          document.getElementById("streetStatus").innerText = "Not rated";
+        }
+        
+        // Highlight selected marker
+        marker.setStyle({
+          weight: 5,
+          opacity: 1
+        });
+      });
+      
+      // Dehighlight on mouseout
+      marker.on("mouseout", function() {
+        if (selectedStreet && selectedStreet.id !== street.id) {
+          marker.setStyle({
+            weight: 3
+          });
+        }
+      });
+    });
+  })
+  .catch(err => console.error("Error loading streets:", err));
+
+// **STAR RATING MODAL**
+function openRatingModal() {
+  if (!selectedStreet) {
+    alert("❌ Select a street first");
+    return;
+  }
+  
+  currentRating = 0;
+  document.getElementById("modalStreetName").innerText = selectedStreet.name;
+  document.getElementById("ratingLabel").innerText = "Select a rating";
+  document.querySelectorAll("#starRating .star").forEach(star => star.classList.remove("active"));
+  document.getElementById("ratingModal").classList.add("active");
+}
+
+function closeRatingModal() {
+  document.getElementById("ratingModal").classList.remove("active");
+  currentRating = 0;
+}
+
+function setRating(rating) {
+  currentRating = rating;
+  const stars = document.querySelectorAll("#starRating .star");
+  stars.forEach((star, index) => {
+    if (index < rating) {
+      star.classList.add("active");
+    } else {
+      star.classList.remove("active");
+    }
+  });
+  
+  const labels = ["", "Very Unsafe ❌", "Unsafe ❌", "Moderate ⚠️", "Safe ✅", "Very Safe ✅"];
+  document.getElementById("ratingLabel").innerText = labels[rating];
+}
+
+function submitRating() {
+  if (currentRating === 0) {
+    alert("❌ Please select a rating");
+    return;
+  }
+  
+  fetch("/api/rate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ streetId: selectedStreet.id, rating: currentRating })
+  })
+    .then(res => res.json())
+    .then(data => {
+      if (data.success) {
+        alert(`✅ Rating submitted! Street now has ${data.avgRating}⭐ rating.`);
+        
+        // Update the street data with new rating
+        selectedStreet.avgRating = data.avgRating;
+        if (!selectedStreet.ratings) selectedStreet.ratings = [];
+        selectedStreet.ratings.push(currentRating);
+        
+        // Refresh the panel display
+        if (selectedStreet.ratings && selectedStreet.ratings.length > 0) {
+          document.getElementById("streetRating").innerText = 
+            `${data.avgRating}⭐ (${selectedStreet.ratings.length} ratings)`;
+        }
+        document.getElementById("streetStatus").innerText = getStatus(data.avgRating);
+        
+        closeRatingModal();
+      } else {
+        alert("❌ Failed to submit rating");
+      }
+    })
+    .catch(err => {
+      console.error("Rating error:", err);
+      alert("❌ Error submitting rating");
+    });
+}
+
+function goRaksha() {
+  window.location.href = "raksha.html";
+}
+
+function trackMyLocation() {
+  const btn = document.querySelector(".track-location-btn");
+  const originalText = btn.innerText;
+  
+  if (!("geolocation" in navigator)) {
+    // Fallback: Use demo location (KL C Block center)
+    const demoLat = 16.5155;
+    const demoLng = 80.6105;
+    
+    map.flyTo([demoLat, demoLng], 15, { duration: 1 });
+    
+    if (userLocationMarker) {
+      map.removeLayer(userLocationMarker);
+    }
+    
+    userLocationMarker = L.circleMarker([demoLat, demoLng], {
+      radius: 12,
+      color: "#2563eb",
+      fill: true,
+      fillColor: "#2563eb",
+      fillOpacity: 0.95,
+      weight: 4
+    }).addTo(map);
+    
+    userLocationMarker.bindPopup(
+      `<b>📍 KL C Block</b><br/>Demo Location<br/>Lat: ${demoLat}<br/>Lng: ${demoLng}`
+    ).openPopup();
+    
+    document.getElementById("locationIndicator").innerHTML = 
+      `✅ <b>KL C Block</b><br/>Lat: ${demoLat.toFixed(5)}<br/>Lng: ${demoLng.toFixed(5)}`;
+    
+    return;
+  }
+  
+  // Show loading
+  btn.innerText = "🔍 Finding...";
+  btn.disabled = true;
+  
+  // Set timeout - if geolocation takes too long, use demo location
+  const timeoutId = setTimeout(() => {
+    console.log("Geolocation timeout - using demo location");
+    const demoLat = 16.5155;
+    const demoLng = 80.6105;
+    
+    map.flyTo([demoLat, demoLng], 15, { duration: 1 });
+    
+    if (userLocationMarker) {
+      map.removeLayer(userLocationMarker);
+    }
+    
+    userLocationMarker = L.circleMarker([demoLat, demoLng], {
+      radius: 12,
+      color: "#2563eb",
+      fill: true,
+      fillColor: "#2563eb",
+      fillOpacity: 0.95,
+      weight: 4
+    }).addTo(map);
+    
+    userLocationMarker.bindPopup(
+      `<b>📍 KL C Block</b><br/>Demo Location (timeout)<br/>Lat: ${demoLat}<br/>Lng: ${demoLng}`
+    ).openPopup();
+    
+    document.getElementById("locationIndicator").innerHTML = 
+      `⚠️ <b>KL C Block</b> (Demo)<br/>Lat: ${demoLat.toFixed(5)}<br/>Lng: ${demoLng.toFixed(5)}`;
+    
+    btn.innerText = originalText;
+    btn.disabled = false;
+  }, 8000);
+  
+  navigator.geolocation.getCurrentPosition(
+    function(position) {
+      clearTimeout(timeoutId);
+      
+      try {
+        const { latitude, longitude, accuracy } = position.coords;
+        console.log(`Got location: ${latitude}, ${longitude}, accuracy: ${accuracy}`);
+        
+        map.flyTo([latitude, longitude], 15, { duration: 1 });
+        
+        if (userLocationMarker) {
+          map.removeLayer(userLocationMarker);
+        }
+        
+        userLocationMarker = L.circleMarker([latitude, longitude], {
+          radius: 12,
+          color: "#2563eb",
+          fill: true,
+          fillColor: "#2563eb",
+          fillOpacity: 0.95,
+          weight: 4
+        }).addTo(map);
+        
+        userLocationMarker.bindPopup(
+          `<b>📍 KL C Block</b><br/>Your Location<br/>Accuracy: ±${Math.round(accuracy)}m`
+        ).openPopup();
+        
+        document.getElementById("locationIndicator").innerHTML = 
+          `✅ <b>KL C Block</b><br/>Lat: ${latitude.toFixed(5)}<br/>Lng: ${longitude.toFixed(5)}<br/>Accuracy: ±${Math.round(accuracy)}m`;
+      } catch (e) {
+        console.error("Error:", e);
+      }
+      
+      btn.innerText = originalText;
+      btn.disabled = false;
+    },
+    function(error) {
+      clearTimeout(timeoutId);
+      console.log("Geolocation error:", error.code, error.message);
+      
+      // Use demo location on error
+      const demoLat = 16.5155;
+      const demoLng = 80.6105;
+      
+      map.flyTo([demoLat, demoLng], 15, { duration: 1 });
+      
+      if (userLocationMarker) {
+        map.removeLayer(userLocationMarker);
+      }
+      
+      userLocationMarker = L.circleMarker([demoLat, demoLng], {
+        radius: 12,
+        color: "#fbbf24",
+        fill: true,
+        fillColor: "#fbbf24",
+        fillOpacity: 0.95,
+        weight: 4
+      }).addTo(map);
+      
+      userLocationMarker.bindPopup(
+        `<b>📍 KL C Block</b><br/>Demo Location<br/>(Permission denied or unavailable)`
+      ).openPopup();
+      
+      document.getElementById("locationIndicator").innerHTML = 
+        `⚠️ <b>KL C Block</b> (Demo)<br/>Lat: ${demoLat.toFixed(5)}<br/>Lng: ${demoLng.toFixed(5)}`;
+      
+      btn.innerText = originalText;
+      btn.disabled = false;
+    },
+    {
+      enableHighAccuracy: true,
+      timeout: 7000,
+      maximumAge: 0
+    }
+  );
+}
+</script>
+
+</body>
+</html>
